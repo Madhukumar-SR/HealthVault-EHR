@@ -41,3 +41,6 @@ The Docker build runs the Node test suite, including cryptographic integrity, So
 - Emergency QR contains a random, revocable, expiring URL to a limited synthetic patient summary. Anyone holding it can view that summary until expiry. It is not a real emergency credential.
 - Searchable medical history, sample INR 850 bill, consultation letter, lab summary, and other fixtures. PDF export verifies encrypted bytes against on-chain anchors and writes a retrieval audit event. PDFs are marked fictional and not valid for clinical, legal or payment use.
 - Tests cover wallet login, timed contract expiry, separate doctor grants, revoked access, QR revocation and PDF delivery. No real personal details are accepted. A downloaded PDF or previously seen information cannot be revoked. Public demo still uses ephemeral local EVM and in-memory storage.
+
+## Wallet-only access
+Set HV_ADMIN_WALLETS and HV_DOCTOR_WALLETS to comma-separated authorized public wallet addresses in Render. Without these settings privileged login is denied. Patient wallets are unprivileged. Sessions are isolated fictional workspaces, not shared clinical accounts. Sign-out destroys the session. No real patient data.
