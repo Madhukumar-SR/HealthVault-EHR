@@ -44,3 +44,6 @@ The Docker build runs the Node test suite, including cryptographic integrity, So
 
 ## Wallet-only access
 Set HV_ADMIN_WALLETS and HV_DOCTOR_WALLETS to comma-separated authorized public wallet addresses in Render. Without these settings privileged login is denied. Patient wallets are unprivileged. Sessions are isolated fictional workspaces, not shared clinical accounts. Sign-out destroys the session. No real patient data.
+
+## Clinical workflow upgrade
+Patient email/password registration and login use salted scrypt hashes and rate limiting. Wallet login remains available; privileged roles still require wallet allowlists. Accounts and appointment requests are in-memory, synthetic and reset on restart; records remain isolated per session. No email verification, persistent database or real appointment confirmation is provided. OpenEMR-inspired workflow, not copied source code.
