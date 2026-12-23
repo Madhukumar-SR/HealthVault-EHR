@@ -10,7 +10,7 @@ app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('Re
 app.use(express.json({limit:'16kb'}));
 const artifact=JSON.parse(fs.readFileSync(new URL('./build/contract.json',import.meta.url),'utf8'));
 const chain=ganache.provider({logging:{quiet:true},chain:{chainId:1337,hardfork:'shanghai'},wallet:{totalAccounts:3},miner:{instamine:'eager'}});
-const provider=new BrowserProvider(chain);const actors={patient:await provider.getSigner(0),doctor:await provider.getSigner(1),admin:await provider.getSigner(2)};const addresses=Object.fromEntries(await Promise.all(Object.entries(actors).map(async ([k,v])=>[k,await v.getAddress()])));
+const provider=new BrowserProvider(chain,undefined,{pollingInterval:100});const actors={patient:await provider.getSigner(0),doctor:await provider.getSigner(1),admin:await provider.getSigner(2)};const addresses=Object.fromEntries(await Promise.all(Object.entries(actors).map(async ([k,v])=>[k,await v.getAddress()])));
 const sessions=new Map();let totalCreated=0,serial=Promise.resolve();const now=()=>new Date().toISOString();const random=()=>randomBytes(24).toString('hex');
 const run=fn=>{const p=serial.then(fn);serial=p.catch(()=>{});return p};
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -54,4 +54,4 @@ app.get('/api/emergency',wrap(async(req,res)=>{if(req.s.role!=='patient')throw f
 app.use('/api',(req,res)=>res.status(404).json({error:'Unknown API route'}));
 app.use(express.static('dist'));app.get('*',(req,res)=>res.sendFile(new URL('./dist/index.html',import.meta.url).pathname));
 app.use((err,req,res,next)=>{if(!err.status)console.error(err.message);res.status(err.status??500).json({error:err.status?err.message:'Demo service error. Please retry.'})});
-app.listen(Number(process.env.PORT??10000),'0.0.0.0',()=>console.log('HealthVault demo listening'));
+const server=app.listen(Number(process.env.PORT??10000),'0.0.0.0',()=>console.log('HealthVault demo listening on '+server.address().port));
