@@ -19,7 +19,7 @@ test('HTTP wallet challenge, replay rejection, consent and protected routes', {t
   async function api(path,data){
    const res=await fetch('http://127.0.0.1:'+port+'/api/'+path,{method:data===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-HealthVault':'demo',Cookie:cookie},...(data===undefined?{}:{body:JSON.stringify(data)})});
    const sc=res.headers.get('set-cookie');if(sc)cookie=sc.split(';')[0];
-   return {status:res.status,body:await res.json()};
+   return {status:res.status,body:res.headers.get('content-type')?.includes('application/pdf')?Buffer.from(await res.arrayBuffer()):await res.json()};
   }
   assert.equal((await api('state')).status,401);
   assert.equal((await api('session',{})).status,200);
@@ -30,7 +30,7 @@ test('HTTP wallet challenge, replay rejection, consent and protected routes', {t
   assert.equal((await api('verify',{signature:sig})).status,200);
   assert.equal((await api('verify',{signature:sig})).status,401);
   const state=await api('state');assert.equal(state.status,200);assert.equal(state.body.identity,wallet.address);
-  assert.equal(state.body.records.length,2);
+  assert.equal(state.body.records.length,5);
   const bad=await api('challenge',{role:'patient',address:wallet.address});
   const wrong=await Wallet.createRandom().signMessage(bad.body.message);
   assert.equal((await api('verify',{signature:wrong})).status,401);
@@ -38,14 +38,18 @@ test('HTTP wallet challenge, replay rejection, consent and protected routes', {t
   assert.equal((await api('role',{role:'doctor'})).status,200);
   assert.equal((await api('search',{address:patient})).status,403);
   assert.equal((await api('role',{role:'patient'})).status,200);
-  assert.equal((await api('consent',{allowed:true})).status,200);
-  assert.equal((await api('role',{role:'doctor'})).status,200);
-  assert.equal((await api('search',{address:patient})).status,200);
+  assert.equal((await api('consent',{doctorId:'d1',minutes:7})).status,400);
+  const grant=await api('consent',{doctorId:'d1',minutes:5});assert.equal(grant.status,200);assert.ok(grant.body.expiresAt>Date.now());
+  const bill=await api('download',{id:3});assert.equal(bill.status,200);assert.match(bill.body.toString(),/^%PDF-1.4/);
+  const card=await api('emergency',{minutes:5});assert.equal(card.status,200);const cardPath=new URL(card.body.url).pathname;assert.equal((await fetch('http://127.0.0.1:'+port+cardPath)).status,200);assert.equal((await api('emergency/revoke',{})).status,200);assert.equal((await fetch('http://127.0.0.1:'+port+cardPath)).status,410);
+  assert.equal((await api('role',{role:'doctor',doctorId:'d2'})).status,200);assert.equal((await api('search',{address:patient})).status,403);assert.equal((await api('download',{id:3})).status,403);assert.equal((await api('request-access',{minutes:10})).status,200);
+  assert.equal((await api('role',{role:'doctor',doctorId:'d1'})).status,200);
+  assert.equal((await api('search',{address:patient})).status,200);assert.equal((await api('download',{id:4})).status,200);
   assert.equal((await api('view',{id:0})).body.verified,true);
   assert.equal((await api('role',{role:'patient'})).status,200);
-  assert.equal((await api('consent',{allowed:false})).status,200);
+  assert.equal((await api('consent',{doctorId:'d1',minutes:0})).status,200);
   assert.equal((await api('role',{role:'doctor'})).status,200);
-  assert.equal((await api('view',{id:0})).status,403);
+  assert.equal((await api('view',{id:0})).status,403);assert.equal((await api('download',{id:3})).status,403);
   assert.equal((await api('signout',{})).status,200);
   assert.equal((await api('state')).body.identity,null);
  } finally {if(child.exitCode===null){child.kill();await once(child,'exit')}}

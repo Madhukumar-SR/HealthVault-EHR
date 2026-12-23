@@ -34,3 +34,10 @@ The Docker build runs the Node test suite, including cryptographic integrity, So
 
 ## Safety and limitations
 **Use synthetic records only. Not for real health information or clinical decisions.** This is a sandbox, not a certified or production-ready EHR. Server-managed keys and local EVM are not equivalent to end-to-end encryption or decentralized Ethereum/IPFS. A session-scoped off-chain in-memory store replaces the report's persistent metadata database. Data and consent reset on restarts; revocation cannot undo previously viewed/downloaded information. No private keys are requested from MetaMask. The public deployment does not accept arbitrary medical uploads. No actual geographic tracking or hospital integration is implemented. The report's public-chain deployment, real IPFS pinning, identity verification, durable storage and clinical security review remain future integration tasks.
+
+## Version 2.0 — timed consent and document center
+- Fictional patient Aarav Demo (HV-001) and three independently authorized fictional clinicians.
+- Patient grants 5, 10, 20, 30 or 60 minutes per doctor; expiry is enforced in Solidity and checked against server time for every retrieval. Renew/revoke, doctor request and patient approval/denial.
+- Emergency QR contains a random, revocable, expiring URL to a limited synthetic patient summary. Anyone holding it can view that summary until expiry. It is not a real emergency credential.
+- Searchable medical history, sample INR 850 bill, consultation letter, lab summary, and other fixtures. PDF export verifies encrypted bytes against on-chain anchors and writes a retrieval audit event. PDFs are marked fictional and not valid for clinical, legal or payment use.
+- Tests cover wallet login, timed contract expiry, separate doctor grants, revoked access, QR revocation and PDF delivery. No real personal details are accepted. A downloaded PDF or previously seen information cannot be revoked. Public demo still uses ephemeral local EVM and in-memory storage.
