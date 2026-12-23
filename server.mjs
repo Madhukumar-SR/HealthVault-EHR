@@ -34,7 +34,7 @@ async function createSession(){
  await addRecord(s,0,encrypt(fixtures[0].text),'patient');await addRecord(s,1,encrypt(fixtures[1].text),'patient');sessions.set(id,s);return s
 }
 function getSession(req){const token=(req.headers.cookie??'').split(';').map(x=>x.trim()).find(x=>x.startsWith('hv='))?.slice(3);const s=sessions.get(token);if(!s||Date.now()-s.last>3600000)throw fail(401,'Open a demo workspace to continue.');s.last=Date.now();return s}
-const wrap=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res)).catch(next);
+const wrap=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next);
 app.get('/health',(req,res)=>res.json({status:'ok',chain:'local EVM',mode:'synthetic demo'}));
 app.get('/api/fixtures',(req,res)=>res.json(fixtures));
 app.post('/api/session',wrap(async(req,res)=>{if(req.headers['x-healthvault']!=='demo')throw fail(403,'Invalid request origin.');let s;try{s=getSession(req)}catch{ s=await run(createSession);res.cookie('hv',s.id,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',maxAge:3600000})}res.json({ready:true})}));
