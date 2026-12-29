@@ -3,3 +3,10 @@ dist/
 build/
 .env
 *.log
+
+.env.*
+.dev.vars*
+cloud/wrangler.toml
+.wrangler/
+hardhat-artifacts/
+hardhat-cache/
