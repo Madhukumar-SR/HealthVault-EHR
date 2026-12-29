@@ -7,6 +7,8 @@ import QRCode from 'qrcode';
 import {patient,doctors,durations} from './lib/profiles.mjs';
 import {recordPDF} from './lib/pdf.mjs';
 import {encrypt,decrypt,digest,cidOf,fixtures} from './lib/crypto.mjs';
+import {createCloudStorage} from './lib/cloud-storage.mjs';
+const cloudStorage=createCloudStorage();
 const app=express();app.disable('x-powered-by');
 app.use((req,res,next)=>{res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');res.set('X-Frame-Options','DENY');if(req.path.startsWith('/api'))res.set('Cache-Control','no-store');next()});
 app.use(express.json({limit:'16kb'}));
@@ -28,7 +30,7 @@ async function addRecord(s,index,envelope,role){
  if(s.records.length>=16)throw fail(429,'Demo record limit reached.');
  const {key,blob}=envelope;let plain;try{plain=decrypt(key,blob)}catch{throw fail(400,'Invalid encryption envelope.')}
  if(plain!==f.text)throw fail(400,'Only the built-in synthetic samples are accepted.');
- const hash=digest(blob),cid=await cidOf(blob);const receipt=await (await s.contract.connect(actors[role]).upload(hash,cid)).wait();
+ const hash=digest(blob),cid=cloudStorage?await cloudStorage.put(hash,blob):await cidOf(blob);const receipt=await (await s.contract.connect(actors[role]).upload(hash,cid)).wait();
  const id=s.records.length;s.records.push({id,title:f.title,type:f.type,time:now(),cid,hash,tx:receipt.hash,key,blob});audit(s,'Record uploaded',f.title,receipt.hash);return id
 }
 async function createSession(){
@@ -40,7 +42,7 @@ async function createSession(){
 }
 function getSession(req){const token=(req.headers.cookie??'').split(';').map(x=>x.trim()).find(x=>x.startsWith('hv='))?.slice(3);const s=sessions.get(token);if(!s||Date.now()-s.last>3600000){sweep();throw fail(401,'Open a demo workspace to continue.');}s.last=Date.now();return s}
 const wrap=fn=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next);
-app.get('/health',(req,res)=>res.json({status:'ok',chain:'local EVM',mode:'synthetic demo',version:'2.0.1'}));
+app.get('/health',(req,res)=>res.json({status:'ok',chain:'local EVM',mode:'synthetic demo',storage:cloudStorage?'cloud synthetic':'local',version:'2.0.2'}));
 app.get('/api/fixtures',(req,res)=>res.json(fixtures));
 app.post('/api/session',wrap(async(req,res)=>{if(req.headers['x-healthvault']!=='demo')throw fail(403,'Invalid request origin.');let s;try{s=getSession(req)}catch{ s=await run(createSession);res.cookie('hv',s.id,{httpOnly:true,sameSite:'strict',secure:process.env.NODE_ENV==='production',maxAge:3600000})}res.json({ready:true})}));
 app.use('/api',wrap(async(req,res,next)=>{if(req.method!=='GET'&&req.headers['x-healthvault']!=='demo')throw fail(403,'Invalid request origin.');req.s=getSession(req);if(!['/challenge','/verify','/demo-login'].includes(req.path)&&!req.s.identity)throw fail(401,'Wallet authentication required.');next()}));
@@ -60,7 +62,7 @@ app.post('/api/request-access',wrap(async(req,res)=>run(async()=>{const s=req.s;
 app.post('/api/deny-request',wrap(async(req,res)=>run(async()=>{const s=req.s;charge(s);if(s.role!=='patient')throw fail(403,'Patient workspace required.');const r=s.requests.find(r=>r.id===req.body.id&&r.status==='Pending');if(!r)throw fail(404,'Pending request not found.');r.status='Denied';audit(s,'Request denied',r.doctor);res.json({ok:true})})));
 app.post('/api/upload',wrap(async(req,res)=>run(async()=>{const s=req.s;charge(s);if(!(await access(s)))throw fail(403,'Patient consent required.');const {index,key,blob}=req.body;if(typeof key!=='string'||typeof blob!=='string')throw fail(400,'Missing encrypted sample.');const id=await addRecord(s,index,{key:Buffer.from(key,'base64'),blob:Buffer.from(blob,'base64')},actorFor(s));res.json({id})})));
 app.post('/api/search',wrap(async(req,res)=>run(async()=>{const s=req.s;charge(s);if(s.role!=='doctor')throw fail(403,'Care provider workspace required.');if(!isAddress(req.body.address??'')||getAddress(req.body.address)!==addresses.patient)throw fail(404,'No matching demo patient.');if(!(await access(s))){audit(s,'Access denied','Care provider searched without consent');throw fail(403,'Access denied: patient consent has not been granted.')}return res.json({records:s.records.map(publicRecord)})})));
-async function retrieve(s,id,kind){charge(s);if(!(await access(s))){audit(s,'Access denied','Record retrieval refused');throw fail(403,'Patient consent is required or has expired.');}const r=Number.isInteger(id)?s.records[id]:null;if(!r)throw fail(404,'Record not found.');const actor=actors[actorFor(s)];const [hash,cid]=await s.contract.connect(actor).anchor(r.id);if(hash!==digest(r.blob)||cid!==await cidOf(r.blob))throw fail(409,'Integrity verification failed.');const text=decrypt(r.key,r.blob);const receipt=await(await s.contract.connect(actor).logView(r.id)).wait();if(!(await access(s)))throw fail(403,'Permission expired.');audit(s,kind,r.title+(s.role==='doctor'?' / '+doctorName(s.doctorId):''),receipt.hash);if(s.role==='doctor'){s.views.push(Date.now());if(s.views.filter(x=>Date.now()-x<300000).length===5)alert(s,'High','Rapid record access','Five care-provider retrievals within five minutes.')}return {r,text,tx:receipt.hash};}
+async function retrieve(s,id,kind){charge(s);if(!(await access(s))){audit(s,'Access denied','Record retrieval refused');throw fail(403,'Patient consent is required or has expired.');}const r=Number.isInteger(id)?s.records[id]:null;if(!r)throw fail(404,'Record not found.');const actor=actors[actorFor(s)];const [hash,cid]=await s.contract.connect(actor).anchor(r.id);const blob=cloudStorage?await cloudStorage.get(r.hash):r.blob;if(hash!==digest(blob)||cid!==(cloudStorage?r.cid:await cidOf(blob)))throw fail(409,'Integrity verification failed.');const text=decrypt(r.key,blob);const receipt=await(await s.contract.connect(actor).logView(r.id)).wait();if(!(await access(s)))throw fail(403,'Permission expired.');audit(s,kind,r.title+(s.role==='doctor'?' / '+doctorName(s.doctorId):''),receipt.hash);if(s.role==='doctor'){s.views.push(Date.now());if(s.views.filter(x=>Date.now()-x<300000).length===5)alert(s,'High','Rapid record access','Five care-provider retrievals within five minutes.')}return {r,text,tx:receipt.hash};}
 app.post('/api/view',wrap(async(req,res)=>run(async()=>{const {r,text,tx}=await retrieve(req.s,req.body.id,'Record viewed');res.json({text,title:r.title,verified:true,tx})})));
 app.post('/api/download',wrap(async(req,res)=>run(async()=>{const {r,text}=await retrieve(req.s,req.body.id,'Record downloaded');const pdf=recordPDF({title:r.title,body:text,id:r.id,hash:r.hash});res.type('application/pdf').attachment('healthvault-HV-001-record-'+r.id+'.pdf').send(pdf)})));
 app.post('/api/simulate-country',wrap(async(req,res)=>run(async()=>{const s=req.s;charge(s);if(s.role!=='admin')throw fail(403,'Administrator workspace required.');alert(s,'Medium','New-country login (simulation)','Synthetic event: unfamiliar country login. No IP location was collected.');res.json({ok:true})})));
