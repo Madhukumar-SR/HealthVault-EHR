@@ -11,12 +11,14 @@ export default {async fetch(request,env){
   if(!env.PINATA_JWT)return json({error:"Pinata not configured"},503);
   const len=Number(request.headers.get("content-length"));
   if(!Number.isInteger(len)||len<29||len>4096)return json({error:"Invalid length"},400);
-  const bytes=await request.arrayBuffer();
-  if(bytes.byteLength!==len)return json({error:"Invalid length"},400);
+  const reader=request.body?.getReader();if(!reader)return json({error:"Missing body"},400);
+  const bytes=new Uint8Array(len);let offset=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>len){await reader.cancel();return json({error:"Invalid length"},400);}bytes.set(value,offset);offset+=value.length;}}finally{reader.releaseLock();}
+  if(offset!==len)return json({error:"Invalid length"},400);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
   if(hash!==id)return json({error:"Digest mismatch"},400);
   const old=await env.DB.prepare("SELECT cid FROM proofs WHERE digest=?").bind(id).first();
-  if(old)return json({digest:id,cid:old.cid});
+  if(old&&await env.DOCUMENTS.head(id))return json({digest:id,cid:old.cid});
   const form=new FormData();form.append("file",new Blob([bytes],{type:"application/octet-stream"}),"synthetic-proof.bin");form.append("pinataOptions",JSON.stringify({cidVersion:1}));
   const pin=await fetch("https://api.pinata.cloud/pinning/pinFileToIPFS",{method:"POST",headers:{Authorization:"Bearer "+env.PINATA_JWT},body:form,signal:AbortSignal.timeout(20000)});
   if(!pin.ok)return json({error:"Pinning failed"},502);
