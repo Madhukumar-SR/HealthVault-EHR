@@ -1,0 +1,10 @@
+name = "healthvault-synthetic-proof"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+[[d1_databases]]
+binding = "DB"
+database_name = "healthvault-proof"
+database_id = "REPLACE_WITH_EXISTING_D1_ID"
+[[r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "REPLACE_WITH_EXISTING_PRIVATE_R2_BUCKET"
