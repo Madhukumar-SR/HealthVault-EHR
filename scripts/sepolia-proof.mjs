@@ -33,5 +33,9 @@ assert.deepEqual(Buffer.concat([dec.update(retrieved.subarray(28)),dec.final()])
 const contract=await new ContractFactory(artifact.abi,artifact.bytecode,signer).deploy(signer.address,[doctor],admin);
 await contract.waitForDeployment();
 const receipt=await(await contract.upload("0x"+digest,cid)).wait();assert.equal(receipt.status,1);
+const gateway=new URL("https://gateway.pinata.cloud/ipfs/"+cid);
+const ipfs=await fetch(gateway,{signal:AbortSignal.timeout(30000)});
+assert.ok(ipfs.ok,"IPFS gateway verification failed: "+ipfs.status);
+assert.equal(createHash("sha256").update(Buffer.from(await ipfs.arrayBuffer())).digest("hex"),digest,"Pinned IPFS bytes do not match encrypted proof");
 const [anchor,anchorCid]=await contract.anchor(0);assert.equal(anchor,"0x"+digest);assert.equal(anchorCid,cid);
 console.log(JSON.stringify({chainId:11155111,contract:await contract.getAddress(),transaction:receipt.hash,cid,digest,verified:true},null,2));
